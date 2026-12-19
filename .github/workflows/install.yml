@@ -1,0 +1,52 @@
+name: Install
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - bucket/**
+      - .github/workflows/install.yml
+  pull_request:
+    paths:
+      - bucket/**
+      - .github/workflows/install.yml
+  workflow_run:
+    workflows:
+      - Excavator
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install with Scoop
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Scoop
+        shell: pwsh
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install-scoop.ps1
+          .\install-scoop.ps1 -RunAsAdmin
+          "$env:USERPROFILE\scoop\shims" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Install Rustyard
+        shell: pwsh
+        run: scoop install .\bucket\rustyard.json
+      - name: Run it
+        shell: pwsh
+        run: |
+          $manifest = Get-Content .\bucket\rustyard.json -Raw | ConvertFrom-Json
+          $out = rustyard --version
+          if ($LASTEXITCODE -ne 0) { throw "rustyard --version exited with $LASTEXITCODE" }
+          if ("$out" -notmatch [regex]::Escape($manifest.version)) { throw "expected $($manifest.version), got: $out" }
+          $out
+      - name: Uninstall
+        shell: pwsh
+        run: scoop uninstall rustyard
